@@ -1,0 +1,12 @@
+Write-Host "=========================================="
+Write-Host " REDMINE DASHBOARD STARTER"
+Write-Host "=========================================="
+Write-Host ""
+Write-Host "Please use 'run.bat' to start the application."
+Write-Host "This ensures it runs correctly even if PowerShell scripts are restricted."
+Write-Host ""
+Write-Host "1. Open the folder"
+Write-Host "2. Double-click 'run.bat'"
+Write-Host ""
+Write-Host "Press any key to exit..."
+$null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
