@@ -1,4 +1,4 @@
-// File: C:\Users\felip\OneDrive\Área de Trabalho\fup_redmine_certo\frontend\src\app\page.tsx
+// File: C:\Users\brobo\OneDrive\Desktop\fup-redmine\frontend\src\app\page.tsx
 import * as entry from '../../../../src/app/page.js'
 import type { ResolvingMetadata, ResolvingViewport } from 'next/dist/lib/metadata/types/metadata-interface.js'
 
