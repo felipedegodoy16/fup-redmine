@@ -10,6 +10,64 @@ class RedmineService:
             raise ValueError("REDMINE_URL and REDMINE_KEY must be set")
         self.redmine = Redmine(self.url, key=self.key, requests={'timeout': 10})
 
+    def get_statuses(self):
+        try:
+            statuses = self.redmine.issue_status.all()
+            return [{"id": s.id, "name": s.name} for s in statuses]
+        except Exception as e:
+            print(f"Error fetching statuses: {e}")
+            return []
+
+    def get_users(self):
+        try:
+            # Most non-admin users cannot call self.redmine.user.all() (Forbidden 403)
+            # Strategy: Fetch users from all visible projects via memberships
+            projects = self.redmine.project.all()
+            unique_users = {}
+            
+            for project in projects:
+                try:
+                    memberships = self.redmine.project_membership.filter(project_id=project.id)
+                    for m in memberships:
+                        if hasattr(m, 'user'):
+                            unique_users[m.user.id] = getattr(m.user, 'name', f"User #{m.user.id}")
+                except Exception as proj_err:
+                    print(f"Error fetching members for project {project.id}: {proj_err}")
+            
+            return [{"id": uid, "name": name} for uid, name in unique_users.items()]
+        except Exception as e:
+            print(f"Error fetching users: {e}")
+            return []
+
+    def get_projects(self):
+        try:
+            projects = self.redmine.project.all()
+            return [{"id": p.id, "name": p.name} for p in projects]
+        except Exception as e:
+            print(f"Error fetching projects: {e}")
+            return []
+
+    def create_issue(self, project_id: int, subject: str, description: str, assignee_id: int = None, watcher_user_ids: list = None, parent_issue_id: int = None):
+        try:
+            issue_data = {
+                'project_id': project_id,
+                'subject': subject,
+                'description': description
+            }
+            if assignee_id:
+                issue_data['assigned_to_id'] = assignee_id
+            if watcher_user_ids:
+                issue_data['watcher_user_ids'] = watcher_user_ids
+            if parent_issue_id:
+                issue_data['parent_issue_id'] = parent_issue_id
+            
+            issue = self.redmine.issue.create(**issue_data)
+            return {"success": True, "issue_id": issue.id}
+        except Exception as e:
+            print(f"Error creating issue: {e}")
+            return {"success": False, "error": str(e)}
+
+
     def get_current_user(self):
         return self.redmine.user.get('current')
 
@@ -82,7 +140,7 @@ class RedmineService:
             print(f"Error uploading file {filename}: {e}")
             return None
 
-    def post_note(self, issue_id: int, note: str, send_email: bool = True, uploads: list = None):
+    def post_note(self, issue_id: int, note: str, send_email: bool = True, uploads: list = None, status_id: int = None, done_ratio: int = None):
         import requests
         import json
         
@@ -91,12 +149,20 @@ class RedmineService:
         
         url = f"{self.url}/issues/{issue_id}.json"
         
+        issue_payload = {
+            "notes": note,
+            "private_notes": False,
+            "uploads": uploads if uploads else []
+        }
+        
+        if status_id is not None:
+            issue_payload["status_id"] = status_id
+
+        if done_ratio is not None:
+            issue_payload["done_ratio"] = done_ratio
+
         payload = {
-            "issue": {
-                "notes": note,
-                "private_notes": False,
-                "uploads": uploads if uploads else []
-            },
+            "issue": issue_payload,
             "helpdesk": {
                 "is_send_mail": 1 if send_email else 0
             }
@@ -122,7 +188,7 @@ class RedmineService:
     def get_ticket_details(self, issue_id: int):
         """Fetch full ticket details with all journals"""
         try:
-            issue = self.redmine.issue.get(issue_id, include=['journals'])
+            issue = self.redmine.issue.get(issue_id, include=['journals', 'children', 'relations'])
             journals = list(getattr(issue, 'journals', []))
             
             notes_history = []
@@ -139,6 +205,10 @@ class RedmineService:
                 "subject": issue.subject,
                 "description": getattr(issue, 'description', ''),
                 "status": issue.status.name,
+                "done_ratio": getattr(issue, 'done_ratio', 0),
+                "parent": {"id": issue.parent.id, "subject": getattr(issue.parent, 'subject', f"Task #{issue.parent.id}")} if hasattr(issue, 'parent') else None,
+                "children": [{"id": child.id, "subject": getattr(child, 'subject', f"Task #{child.id}")} for child in getattr(issue, 'children', [])],
+                "relations": [{"id": rel.issue_to_id if rel.issue_id == issue.id else rel.issue_id, "relation_type": getattr(rel, 'relation_type', 'relates')} for rel in getattr(issue, 'relations', [])],
                 "history": notes_history
             }
         except Exception as e:
@@ -245,6 +315,7 @@ class RedmineService:
             action_required = []
             waiting_return = []
             followup_needed = []
+            escalated = []
             
             now = datetime.utcnow()
             
@@ -299,6 +370,12 @@ class RedmineService:
                         "last_note_author": getattr(last_journal.user, 'name', 'Desconhecido') if last_note_by_me or (journals and len(journals) > 0 and (last_journal := journals[-1])) else 'Desconhecido'
                     }
 
+                    # 0. Escalated Tasks: Status name contains "escalated"
+                    if issue.status.name and "escalat" in issue.status.name.lower():
+                        print(f"DEBUG: Issue {issue.id} -> Escalated")
+                        escalated.append(ticket_data)
+                        continue
+
                     # 1. Action Required: Last answer NOT by me (or no notes)
                     if not last_note_by_me:
                         print(f"DEBUG: Issue {issue.id} -> Action Required (Last note not by me)")
@@ -321,19 +398,43 @@ class RedmineService:
                     print(f"Error processing issue {issue.id}: {e}")
                     continue
 
-            print(f"Found {len(action_required)} action required, {len(waiting_return)} waiting return, {len(followup_needed)} followup needed")
+            print(f"Found {len(action_required)} action required, {len(waiting_return)} waiting return, {len(followup_needed)} followup needed, {len(escalated)} escalated")
             
             return {
                 "action_required": action_required,
                 "waiting_return": waiting_return,
-                "followup_needed": followup_needed
+                "followup_needed": followup_needed,
+                "escalated": escalated
             }
         except Exception as e:
             print(f"Error in get_kanban_data: {e}")
             return {
                 "action_required": [],
                 "waiting_return": [],
-                "followup_needed": []
+                "followup_needed": [],
+                "escalated": []
             }
+
+    def get_open_tasks(self, query: str = None):
+        try:
+            # If query is a number, try to fetch specific issue
+            if query and query.isdigit():
+                try:
+                    i = self.redmine.issue.get(int(query))
+                    return [{"id": i.id, "subject": i.subject, "status": i.status.name}]
+                except:
+                    pass # Fallback to search if ID not found
+
+            # Fetch open issues filtered by subject if query provided
+            params = {'status_id': 'open', 'sort': 'updated_on:desc', 'limit': 20}
+            if query:
+                # Redmine API 'subject' filter is ~ (contains)
+                params['subject'] = f"~{query}"
+            
+            issues = self.redmine.issue.filter(**params)
+            return [{"id": i.id, "subject": i.subject, "status": i.status.name} for i in issues]
+        except Exception as e:
+            print(f"Error fetching open tasks: {e}")
+            return []
 
 

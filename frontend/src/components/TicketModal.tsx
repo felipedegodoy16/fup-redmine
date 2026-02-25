@@ -1,6 +1,6 @@
 import React from 'react';
 import { Ticket } from '@/types';
-import { XMarkIcon, PaperAirplaneIcon, ArrowTopRightOnSquareIcon, SparklesIcon, PaperClipIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { XMarkIcon, PaperAirplaneIcon, ArrowTopRightOnSquareIcon, SparklesIcon, PaperClipIcon, TrashIcon, PlusIcon } from '@heroicons/react/24/outline';
 
 interface TicketModalProps {
     ticket: Ticket | null;
@@ -8,14 +8,19 @@ interface TicketModalProps {
     onClose: () => void;
     onBump: (ticketId: number) => void;
     onSuccess?: () => void;
+    onCreateSubtask?: (parentId: number) => void;
 }
 
-export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: TicketModalProps) {
+export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCreateSubtask }: TicketModalProps) {
     const [replyText, setReplyText] = React.useState('');
     const [sendEmail, setSendEmail] = React.useState(true);
     const [isSending, setIsSending] = React.useState(false);
     const [history, setHistory] = React.useState<any[]>([]);
+    const [ticketDetails, setTicketDetails] = React.useState<any>(null);
+    const [selectedDoneRatio, setSelectedDoneRatio] = React.useState<number | null>(null);
     const [isLoadingHistory, setIsLoadingHistory] = React.useState(false);
+    const [statuses, setStatuses] = React.useState<{ id: number, name: string }[]>([]);
+    const [selectedStatus, setSelectedStatus] = React.useState<number | null>(null);
     const [isGeneratingAI, setIsGeneratingAI] = React.useState(false);
     const [uploadedFiles, setUploadedFiles] = React.useState<Array<{ token: string, filename: string, content_type: string }>>([]);
     const [isUploading, setIsUploading] = React.useState(false);
@@ -28,10 +33,27 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
             setSendEmail(true);
             setIsSending(false);
             setHistory([]);
+            setTicketDetails(null);
+            setSelectedDoneRatio(null);
             setUploadedFiles([]);
+            setSelectedStatus(null);
             fetchTicketDetails(ticket.id);
+            fetchStatuses();
         }
     }, [ticket?.id, isOpen]);
+
+    const fetchStatuses = async () => {
+        if (statuses.length > 0) return;
+        try {
+            const res = await fetch(`http://localhost:8000/api/statuses`);
+            if (res.ok) {
+                const data = await res.json();
+                setStatuses(data);
+            }
+        } catch (error) {
+            console.error("Failed to fetch statuses:", error);
+        }
+    };
 
     const fetchTicketDetails = async (id: number) => {
         setIsLoadingHistory(true);
@@ -40,6 +62,8 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
             if (res.ok) {
                 const data = await res.json();
                 setHistory(data.history || []);
+                setTicketDetails(data);
+                setSelectedDoneRatio(data.done_ratio !== undefined ? data.done_ratio : null);
             }
         } catch (error) {
             console.error("Failed to fetch history:", error);
@@ -108,7 +132,8 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
     if (!isOpen || !ticket) return null;
 
     const handleReply = async () => {
-        if (!replyText.trim() || !ticket) return;
+        if (!ticket) return;
+        if (!replyText.trim() && uploadedFiles.length === 0 && selectedStatus === null && selectedDoneRatio === null) return;
         setIsSending(true);
         try {
             const response = await fetch(`http://localhost:8000/api/reply/${ticket.id}`, {
@@ -117,7 +142,9 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
                 body: JSON.stringify({
                     note: replyText,
                     send_email: sendEmail,
-                    uploads: uploadedFiles
+                    uploads: uploadedFiles,
+                    status_id: selectedStatus,
+                    done_ratio: selectedDoneRatio
                 })
             });
             if (response.ok) {
@@ -138,18 +165,23 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
     };
 
     // Logic replicated from TicketRow to ensure exact visual match
-    const getAccentColor = (type: string | undefined) => {
-        if (!type) return 'rgb(var(--border-primary))';
-        if (type === 'Ação Necessária') return 'rgb(var(--accent-orange))'; // Orange
-        if (type === 'Aguardando Retorno') return 'rgb(var(--accent-blue))'; // Blue
-        if (type === 'Follow-up') return 'rgb(var(--accent-red))'; // Red
+    const getAccentColor = (status: string | undefined) => {
+        if (!status) return 'rgb(var(--border-primary))';
+        const s = status.toLowerCase();
+        if (s.includes('ação necessária')) return 'rgb(var(--accent-orange))';
+        if (s.includes('aguardando retorno')) return 'rgb(var(--accent-blue))';
+        if (s.includes('follow-up')) return 'rgb(var(--accent-red))';
+        if (s.includes('escalat')) return '#991B1B';
         return 'rgb(var(--border-primary))';
     };
 
-    const getTagStyle = (type: string | undefined) => {
-        if (type === 'Ação Necessária') return { bg: '#FFEDD5', color: '#9A3412', border: 'none' };
-        if (type === 'Aguardando Retorno') return { bg: '#DBEAFE', color: '#1E40AF', border: 'none' };
-        if (type === 'Follow-up') return { bg: '#FEE2E2', color: '#991B1B', border: 'none' };
+    const getTagStyle = (status: string | undefined) => {
+        if (!status) return { bg: '#F3F4F6', color: '#374151', border: 'none' };
+        const s = status.toLowerCase();
+        if (s.includes('ação necessária')) return { bg: '#FFEDD5', color: '#9A3412', border: 'none' };
+        if (s.includes('aguardando retorno')) return { bg: '#DBEAFE', color: '#1E40AF', border: 'none' };
+        if (s.includes('follow-up')) return { bg: '#FEE2E2', color: '#991B1B', border: 'none' };
+        if (s.includes('escalat')) return { bg: '#991B1B', color: '#FFFFFF', border: 'none' };
         return { bg: '#F3F4F6', color: '#374151', border: 'none' };
     };
 
@@ -279,9 +311,59 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
                             color: 'rgb(var(--text-primary))',
                             whiteSpace: 'pre-wrap'
                         }}>
-                            {ticket.description || "Sem descrição."}
+                            {ticketDetails?.description || ticket.description || "Sem descrição."}
                         </div>
                     </div>
+
+                    {/* Related Tasks */}
+                    {ticketDetails && (ticketDetails.parent || (ticketDetails.children && ticketDetails.children.length > 0) || (ticketDetails.relations && ticketDetails.relations.length > 0)) && (
+                        <div style={{ marginBottom: '32px' }}>
+                            <h3 style={{
+                                fontSize: '14px',
+                                fontWeight: '600',
+                                color: 'rgb(var(--text-secondary))',
+                                marginBottom: '12px',
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.05em'
+                            }}>
+                                Tarefas Relacionadas
+                            </h3>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                                {ticketDetails.parent && (
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px' }}>
+                                        <span style={{ color: 'rgb(var(--text-tertiary))', fontWeight: '500', width: '90px' }}>Tarefa Pai:</span>
+                                        <a href={`https://redmine.platform.brobot.com.br/issues/${ticketDetails.parent.id}`} target="_blank" rel="noopener noreferrer" style={{ color: 'rgb(var(--accent-blue))', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px', background: 'rgb(var(--bg-secondary))', padding: '4px 8px', borderRadius: '4px', border: '1px solid rgb(var(--border-primary))' }}>
+                                            {ticketDetails.parent.subject} <ArrowTopRightOnSquareIcon style={{ width: '12px', height: '12px' }} />
+                                        </a>
+                                    </div>
+                                )}
+                                {ticketDetails.children && ticketDetails.children.length > 0 && (
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '14px' }}>
+                                        <span style={{ color: 'rgb(var(--text-tertiary))', fontWeight: '500', marginTop: '4px', width: '90px' }}>Subtarefas:</span>
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                            {ticketDetails.children.map((child: any) => (
+                                                <a key={child.id} href={`https://redmine.platform.brobot.com.br/issues/${child.id}`} target="_blank" rel="noopener noreferrer" style={{ color: 'rgb(var(--accent-blue))', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px', background: 'rgb(var(--bg-secondary))', padding: '4px 8px', borderRadius: '4px', border: '1px solid rgb(var(--border-primary))', width: 'fit-content' }}>
+                                                    {child.subject} <ArrowTopRightOnSquareIcon style={{ width: '12px', height: '12px' }} />
+                                                </a>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                                {ticketDetails.relations && ticketDetails.relations.length > 0 && (
+                                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '14px' }}>
+                                        <span style={{ color: 'rgb(var(--text-tertiary))', fontWeight: '500', marginTop: '4px', width: '90px' }}>Relacionadas:</span>
+                                        <div style={{ display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: '6px' }}>
+                                            {ticketDetails.relations.map((rel: any) => (
+                                                <a key={rel.id} href={`https://redmine.platform.brobot.com.br/issues/${rel.id}`} target="_blank" rel="noopener noreferrer" style={{ color: 'rgb(var(--accent-blue))', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px', background: 'rgb(var(--bg-secondary))', padding: '4px 8px', borderRadius: '4px', border: '1px solid rgb(var(--border-primary))' }}>
+                                                    #{rel.id} ({rel.relation_type}) <ArrowTopRightOnSquareIcon style={{ width: '12px', height: '12px' }} />
+                                                </a>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
 
                     {/* Last Note (Matching Row Style) */}
                     {/* History Section */}
@@ -338,16 +420,58 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
 
                     {/* Quick Reply Section */}
                     <div>
-                        <h3 style={{
-                            fontSize: '14px',
-                            fontWeight: '600',
-                            color: 'rgb(var(--text-secondary))',
-                            marginBottom: '12px',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.05em'
-                        }}>
-                            Nova Resposta
-                        </h3>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                            <h3 style={{
+                                fontSize: '14px',
+                                fontWeight: '600',
+                                color: 'rgb(var(--text-secondary))',
+                                margin: 0,
+                                textTransform: 'uppercase',
+                                letterSpacing: '0.05em'
+                            }}>
+                                Nova Resposta
+                            </h3>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                <select
+                                    value={selectedDoneRatio !== null ? selectedDoneRatio : ''}
+                                    onChange={(e) => setSelectedDoneRatio(e.target.value ? Number(e.target.value) : null)}
+                                    style={{
+                                        padding: '6px 12px',
+                                        borderRadius: '6px',
+                                        border: '1px solid rgb(var(--border-primary))',
+                                        background: 'rgb(var(--bg-secondary))',
+                                        color: 'rgb(var(--text-primary))',
+                                        fontSize: '13px',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    <option value="">Manter % atual</option>
+                                    {[0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(val => (
+                                        <option key={val} value={val}>{val}% Concluído</option>
+                                    ))}
+                                </select>
+                                {statuses.length > 0 && (
+                                    <select
+                                        value={selectedStatus || ''}
+                                        onChange={(e) => setSelectedStatus(e.target.value ? Number(e.target.value) : null)}
+                                        style={{
+                                            padding: '6px 12px',
+                                            borderRadius: '6px',
+                                            border: '1px solid rgb(var(--border-primary))',
+                                            background: 'rgb(var(--bg-secondary))',
+                                            color: 'rgb(var(--text-primary))',
+                                            fontSize: '13px',
+                                            cursor: 'pointer'
+                                        }}
+                                    >
+                                        <option value="">Manter status atual</option>
+                                        {statuses.map(s => (
+                                            <option key={s.id} value={s.id}>{s.name}</option>
+                                        ))}
+                                    </select>
+                                )}
+                            </div>
+                        </div>
                         <textarea
                             value={replyText}
                             onChange={(e) => setReplyText(e.target.value)}
@@ -428,7 +552,7 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
                                 </button>
                                 <button
                                     onClick={handleReply}
-                                    disabled={isSending || (!replyText.trim() && uploadedFiles.length === 0)}
+                                    disabled={isSending || (!replyText.trim() && uploadedFiles.length === 0 && selectedStatus === null && selectedDoneRatio === null)}
                                     style={{
                                         padding: '10px 24px',
                                         borderRadius: '8px',
@@ -437,7 +561,7 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
                                         color: 'white',
                                         fontSize: '14px',
                                         fontWeight: '600',
-                                        cursor: isSending || (!replyText.trim() && uploadedFiles.length === 0) ? 'not-allowed' : 'pointer',
+                                        cursor: isSending || (!replyText.trim() && uploadedFiles.length === 0 && selectedStatus === null && selectedDoneRatio === null) ? 'not-allowed' : 'pointer',
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: '8px',
@@ -500,58 +624,85 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
                     background: 'rgb(var(--bg-secondary))',
                     borderTop: '1px solid rgb(var(--border-primary))',
                     display: 'flex',
-                    justifyContent: 'flex-end',
-                    gap: '12px'
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
                 }}>
-                    <button
-                        onClick={() => window.open(`https://redmine.platform.brobot.com.br/issues/${ticket.id}`, '_blank')}
-                        style={{
-                            padding: '10px 20px',
-                            borderRadius: '8px',
-                            border: `1px solid ${accentColor}`,
-                            background: 'transparent',
-                            color: accentColor,
-                            fontSize: '14px',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            transition: 'all 0.2s'
-                        }}
-                    >
-                        <ArrowTopRightOnSquareIcon style={{ width: '18px', height: '18px' }} />
-                        Abrir Ticket
-                    </button>
+                    <div>
+                        {onCreateSubtask && (
+                            <button
+                                onClick={() => onCreateSubtask(ticket.id)}
+                                style={{
+                                    padding: '10px 20px',
+                                    borderRadius: '8px',
+                                    border: `1px solid ${accentColor}`,
+                                    background: 'transparent',
+                                    color: accentColor,
+                                    fontSize: '14px',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    transition: 'all 0.2s'
+                                }}
+                            >
+                                <PlusIcon style={{ width: '18px', height: '18px' }} />
+                                Criar Subtarefa
+                            </button>
+                        )}
+                    </div>
 
-                    {ticket.type === 'Follow-up' && (
+                    <div style={{ display: 'flex', gap: '12px' }}>
                         <button
-                            onClick={async () => {
-                                await onBump(ticket.id);
-                                onSuccess?.();
-                            }}
+                            onClick={() => window.open(`https://redmine.platform.brobot.com.br/issues/${ticket.id}`, '_blank')}
                             style={{
-                                padding: '10px 24px',
+                                padding: '10px 20px',
                                 borderRadius: '8px',
-                                border: 'none',
-                                background: '#3B82F6', // Blue default for primary action
-                                color: 'white',
+                                border: `1px solid ${accentColor}`,
+                                background: 'transparent',
+                                color: accentColor,
                                 fontSize: '14px',
                                 fontWeight: '600',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 gap: '8px',
-                                boxShadow: '0 4px 6px -1px rgba(59, 130, 246, 0.3)'
+                                transition: 'all 0.2s'
                             }}
                         >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <PaperAirplaneIcon style={{ width: '18px', height: '18px' }} />
-                                <span style={{ fontSize: '12px' }}>Auto</span>
-                            </div>
-                            Auto Reply
+                            <ArrowTopRightOnSquareIcon style={{ width: '18px', height: '18px' }} />
+                            Abrir Ticket
                         </button>
-                    )}
+
+                        {ticket.type === 'Follow-up' && (
+                            <button
+                                onClick={async () => {
+                                    await onBump(ticket.id);
+                                    onSuccess?.();
+                                }}
+                                style={{
+                                    padding: '10px 24px',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: '#3B82F6', // Blue default for primary action
+                                    color: 'white',
+                                    fontSize: '14px',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    boxShadow: '0 4px 6px -1px rgba(59, 130, 246, 0.3)'
+                                }}
+                            >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                    <PaperAirplaneIcon style={{ width: '18px', height: '18px' }} />
+                                    <span style={{ fontSize: '12px' }}>Auto</span>
+                                </div>
+                                Auto Reply
+                            </button>
+                        )}
+                    </div>
                 </div>
             </div>
             <style jsx>{`
@@ -560,6 +711,6 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess }: Tick
                     to { transform: scale(1); opacity: 1; }
                 }
             `}</style>
-        </div>
+        </div >
     );
 }

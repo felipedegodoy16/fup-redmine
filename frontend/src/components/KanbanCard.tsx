@@ -4,7 +4,7 @@ import { CalendarIcon, ArrowPathIcon, CheckCircleIcon, PaperAirplaneIcon, ArrowT
 
 interface KanbanCardProps {
     ticket: Ticket;
-    variant: 'action' | 'waiting' | 'followup';
+    variant: 'action' | 'waiting' | 'followup' | 'escalated';
     onBump?: (ticketId: number) => void;
     onClick?: () => void;
 }
@@ -31,6 +31,18 @@ export function KanbanCard({ ticket, variant, onBump, onClick }: KanbanCardProps
                     accentColor: 'rgb(var(--text-tertiary))',
                     badgeClass: 'badge-blue',
                     badgeText: 'Waiting'
+                };
+            case 'escalated':
+                return {
+                    accentColor: '#991B1B',
+                    badgeClass: 'badge-red',
+                    badgeText: 'Escalated'
+                };
+            default:
+                return {
+                    accentColor: 'rgb(var(--text-tertiary))',
+                    badgeClass: 'badge-gray',
+                    badgeText: 'Unknown'
                 };
         }
     };
@@ -81,8 +93,8 @@ export function KanbanCard({ ticket, variant, onBump, onClick }: KanbanCardProps
 
             {/* Actions */}
             <div className="mt-3 pt-3 border-t flex flex-col gap-2" style={{ borderColor: 'rgb(var(--border-primary))' }}>
-                {/* Auto Reply - Always Visible or on Hover? User said "want button... accessible". Keeping it visible is safer. */}
-                {onBump && (
+                {/* Auto Reply */}
+                {onBump && variant === 'followup' && (
                     <button
                         onClick={(e) => {
                             e.stopPropagation();

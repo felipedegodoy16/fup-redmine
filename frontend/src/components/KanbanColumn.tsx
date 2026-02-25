@@ -7,7 +7,7 @@ interface KanbanColumnProps {
     title: string;
     icon: React.ReactNode;
     tickets: Ticket[];
-    variant: 'action' | 'waiting' | 'followup';
+    variant: 'action' | 'waiting' | 'followup' | 'escalated';
     isLoading?: boolean;
     onBump?: (ticketId: number) => void;
     onTicketClick?: (ticket: Ticket) => void;
@@ -56,10 +56,14 @@ export function KanbanColumn({ title, icon, tickets, variant, isLoading, onBump,
                     <div className="p-1.5 rounded-md" style={{
                         background: variant === 'action' ? 'rgb(var(--accent-blue) / 0.15)' :
                             variant === 'followup' ? 'rgb(var(--accent-amber) / 0.15)' :
-                                'rgb(var(--text-tertiary) / 0.15)',
+                                variant === 'escalated' ? 'rgba(153, 27, 27, 0.15)' :
+                                    variant === 'waiting' ? 'rgba(107, 114, 128, 0.15)' :
+                                        'rgb(var(--text-tertiary) / 0.15)',
                         color: variant === 'action' ? 'rgb(var(--accent-blue))' :
                             variant === 'followup' ? 'rgb(var(--accent-amber))' :
-                                'rgb(var(--text-tertiary))'
+                                variant === 'escalated' ? '#991B1B' :
+                                    variant === 'waiting' ? '#6B7280' :
+                                        'rgb(var(--text-tertiary))'
                     }}>
                         {icon}
                     </div>

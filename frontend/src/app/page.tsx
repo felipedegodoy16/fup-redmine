@@ -15,15 +15,27 @@ import {
     ExclamationTriangleIcon,
     SunIcon,
     MoonIcon,
-    PaperAirplaneIcon
+    PaperAirplaneIcon,
+    FireIcon,
+    PlusIcon
 } from '@heroicons/react/24/outline';
+import { CreateTaskModal } from '@/components/CreateTaskModal';
 
 export default function Home() {
     const [kanbanData, setKanbanData] = useState<KanbanData | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isRunning, setIsRunning] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [selectedFilter, setSelectedFilter] = useState<'all' | 'action' | 'waiting' | 'followup'>('all');
+    const [selectedFilter, setSelectedFilter] = useState<'all' | 'action' | 'waiting' | 'followup' | 'escalated'>('all');
+    const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+    const [createModalParentId, setCreateModalParentId] = useState<number | null>(null);
+    const [selectedTicketIds, setSelectedTicketIds] = useState<number[]>([]);
+
+    const toggleTicketSelection = (id: number) => {
+        setSelectedTicketIds(prev =>
+            prev.includes(id) ? prev.filter(tId => tId !== id) : [...prev, id]
+        );
+    };
 
     const loadData = async () => {
         setIsLoading(true);
@@ -93,16 +105,20 @@ export default function Home() {
         if (selectedFilter === 'all' || selectedFilter === 'followup') {
             kanbanData?.followup_needed?.forEach(t => tickets.push({ ...t, type: 'Follow-up', color: '#EF4444' }));
         }
+        if (selectedFilter === 'all' || selectedFilter === 'escalated') {
+            kanbanData?.escalated?.forEach(t => tickets.push({ ...t, type: 'Escalated', color: '#991B1B' }));
+        }
 
         return tickets;
     };
 
     const tickets = getFilteredTickets();
     const stats = {
-        total: (kanbanData?.action_required?.length || 0) + (kanbanData?.waiting_return?.length || 0) + (kanbanData?.followup_needed?.length || 0),
+        total: (kanbanData?.action_required?.length || 0) + (kanbanData?.waiting_return?.length || 0) + (kanbanData?.followup_needed?.length || 0) + (kanbanData?.escalated?.length || 0),
         action: kanbanData?.action_required?.length || 0,
         waiting: kanbanData?.waiting_return?.length || 0,
-        followup: kanbanData?.followup_needed?.length || 0
+        followup: kanbanData?.followup_needed?.length || 0,
+        escalated: kanbanData?.escalated?.length || 0
     };
 
     const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
@@ -118,7 +134,7 @@ export default function Home() {
     const handleBump = async (ticketId: number) => {
         try {
             // Optimistic update could happen here
-            await fetch(`/api/bump/${ticketId}`, { method: 'POST' });
+            await fetch(`http://localhost:8000/api/bump/${ticketId}`, { method: 'POST' });
             // Reload to see the note
             await loadData();
         } catch (e) {
@@ -136,15 +152,37 @@ export default function Home() {
             let count = 0;
             // Iterate serial to be safe
             for (const ticket of kanbanData.followup_needed) {
-                await fetch(`/api/bump/${ticket.id}`, { method: 'POST' });
+                await fetch(`http://localhost:8000/api/bump/${ticket.id}`, { method: 'POST' });
                 count++;
             }
             alert(`Follow-up enviado para ${count} tickets!`);
+            setSelectedTicketIds([]); // Clear selection after batch
             await loadData();
         } catch (e) {
             console.error(e);
             alert("Erro ao enviar em massa.");
             setIsLoading(false); // Only needed if loadData fails or isn't called
+        }
+    };
+
+    const handleSelectedBatchBump = async () => {
+        if (selectedTicketIds.length === 0) return;
+        if (!confirm(`Tem certeza que deseja enviar follow-up para os ${selectedTicketIds.length} tickets selecionados?`)) return;
+
+        setIsLoading(true);
+        try {
+            let count = 0;
+            for (const ticketId of selectedTicketIds) {
+                await fetch(`http://localhost:8000/api/bump/${ticketId}`, { method: 'POST' });
+                count++;
+            }
+            alert(`Follow-up enviado para ${count} tickets!`);
+            setSelectedTicketIds([]); // Clear selection
+            await loadData();
+        } catch (e) {
+            console.error(e);
+            alert("Erro ao enviar para os selecionados.");
+            setIsLoading(false);
         }
     };
 
@@ -225,6 +263,20 @@ export default function Home() {
                 onClose={handleCloseModal}
                 onBump={handleBump}
                 onSuccess={loadData}
+                onCreateSubtask={(parentId: number) => {
+                    setCreateModalParentId(parentId);
+                    setIsCreateModalOpen(true);
+                }}
+            />
+
+            <CreateTaskModal
+                isOpen={isCreateModalOpen}
+                onClose={() => {
+                    setIsCreateModalOpen(false);
+                    setCreateModalParentId(null);
+                }}
+                onSuccess={loadData}
+                initialParentId={createModalParentId}
             />
 
             {/* Header */}
@@ -258,6 +310,34 @@ export default function Home() {
                         </div>
 
                         <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                            {/* Batch Action Button - Selected */}
+                            {selectedTicketIds.length > 0 && (
+                                <button
+                                    onClick={handleSelectedBatchBump}
+                                    disabled={isLoading}
+                                    style={{
+                                        padding: '10px 20px',
+                                        borderRadius: '8px',
+                                        border: 'none',
+                                        background: isLoading ? '#9CA3AF' : '#2563EB',
+                                        color: 'white',
+                                        fontSize: '14px',
+                                        fontWeight: '600',
+                                        cursor: isLoading ? 'wait' : 'pointer',
+                                        boxShadow: '0 4px 6px -1px rgba(37, 99, 235, 0.3)',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                        transition: 'all 0.2s transform'
+                                    }}
+                                    onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
+                                    onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+                                >
+                                    <PaperAirplaneIcon style={{ width: '18px', height: '18px' }} />
+                                    Enviar Selecionados ({selectedTicketIds.length})
+                                </button>
+                            )}
+
                             {/* Batch Action Button - Moved here */}
                             {(kanbanData?.followup_needed?.length || 0) > 0 && selectedFilter === 'followup' && (
                                 <button
@@ -334,6 +414,29 @@ export default function Home() {
                                 <ArrowPathIcon style={{ width: '16px', height: '16px' }} />
                                 Atualizar
                             </button>
+                            <button
+                                onClick={() => setIsCreateModalOpen(true)}
+                                style={{
+                                    padding: '10px 20px',
+                                    borderRadius: '8px',
+                                    border: 'none',
+                                    background: '#10B981', // Green for creation
+                                    color: '#FFFFFF',
+                                    fontSize: '14px',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    boxShadow: '0 4px 6px -1px rgba(16, 185, 129, 0.3)',
+                                    transition: 'all 0.2s transform'
+                                }}
+                                onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-2px)'}
+                                onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+                            >
+                                <PlusIcon style={{ width: '18px', height: '18px' }} />
+                                Nova Tarefa
+                            </button>
 
                         </div>
                     </div>
@@ -408,6 +511,15 @@ export default function Home() {
                         isSelected={selectedFilter === 'followup'}
                         onClick={() => setSelectedFilter('followup')}
                     />
+                    <StatCard
+                        title="Escalated"
+                        value={stats.escalated}
+                        color="#991B1B"
+                        icon={<FireIcon style={{ width: '24px', height: '24px' }} />}
+                        isLoading={isLoading}
+                        isSelected={selectedFilter === 'escalated'}
+                        onClick={() => setSelectedFilter('escalated')}
+                    />
                 </div>
 
                 {/* Tickets List */}
@@ -476,6 +588,8 @@ export default function Home() {
                                     type={ticket.type}
                                     color={ticket.color}
                                     isLast={index === tickets.length - 1}
+                                    isSelected={selectedTicketIds.includes(ticket.id)}
+                                    onToggleSelection={() => toggleTicketSelection(ticket.id)}
                                     onClick={() => handleTicketClick(ticket)}
                                     onBump={() => handleBump(ticket.id)}
                                 />
@@ -572,7 +686,7 @@ function StatCard({ title, value, color, icon, isLoading, isSelected, onClick }:
 }
 
 // Ticket Row Component
-function TicketRow({ ticket, type, color, isLast, onClick, onBump }: any) {
+function TicketRow({ ticket, type, color, isLast, isSelected, onToggleSelection, onClick, onBump }: any) {
     const [isHovered, setIsHovered] = useState(false);
     const daysSince = Math.floor((Date.now() - new Date(ticket.updated_on).getTime()) / (1000 * 60 * 60 * 24));
 
@@ -586,6 +700,7 @@ function TicketRow({ ticket, type, color, isLast, onClick, onBump }: any) {
         if (type === 'Ação Necessária') return 'rgb(var(--accent-orange))';
         if (type === 'Aguardando Retorno') return 'rgb(var(--accent-blue))';
         if (type === 'Follow-up') return 'rgb(var(--accent-red))';
+        if (type === 'Escalated') return '#991B1B';
         return 'rgb(var(--border-primary))';
     };
 
@@ -593,6 +708,7 @@ function TicketRow({ ticket, type, color, isLast, onClick, onBump }: any) {
         if (type === 'Ação Necessária') return 'rgb(var(--accent-orange-dark))';
         if (type === 'Aguardando Retorno') return 'rgb(var(--accent-blue))';
         if (type === 'Follow-up') return 'rgb(var(--accent-red))';
+        if (type === 'Escalated') return '#991B1B';
         return 'rgb(var(--text-secondary))';
     };
 
@@ -601,6 +717,7 @@ function TicketRow({ ticket, type, color, isLast, onClick, onBump }: any) {
         if (type === 'Ação Necessária') return { bg: '#FFEDD5', color: '#9A3412', border: 'none' };
         if (type === 'Aguardando Retorno') return { bg: '#DBEAFE', color: '#1E40AF', border: 'none' };
         if (type === 'Follow-up') return { bg: '#FEE2E2', color: '#991B1B', border: 'none' };
+        if (type === 'Escalated') return { bg: '#991B1B', color: '#FFFFFF', border: 'none' };
         return { bg: '#F3F4F6', color: '#374151', border: 'none' };
     };
 
@@ -627,7 +744,31 @@ function TicketRow({ ticket, type, color, isLast, onClick, onBump }: any) {
                 transform: isHovered ? 'translateY(-2px)' : 'translateY(0)'
             }}
         >
-            <div style={{ display: 'flex', gap: '20px', alignItems: 'start' }}>
+            <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
+                {/* Selection Checkbox */}
+                <div
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        onToggleSelection();
+                    }}
+                    style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '6px',
+                        border: `2px solid ${isSelected ? accentColor : 'rgb(var(--border-primary))'}`,
+                        background: isSelected ? accentColor : 'transparent',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s'
+                    }}
+                >
+                    {isSelected && (
+                        <CheckCircleIcon style={{ width: '16px', height: '16px', color: '#FFFFFF' }} />
+                    )}
+                </div>
+
                 {/* Content */}
                 <div style={{ flex: 1 }}>
                     <div style={{
@@ -718,36 +859,38 @@ function TicketRow({ ticket, type, color, isLast, onClick, onBump }: any) {
 
                 {/* Buttons */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onBump();
-                        }}
-                        style={{
-                            padding: '8px 16px',
-                            borderRadius: '6px',
-                            border: '1px solid #93C5FD', // Blue 300
-                            background: '#EFF6FF', // Blue 50
-                            color: '#1D4ED8', // Blue 700
-                            fontSize: '13px',
-                            fontWeight: '600',
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            transition: 'all 0.15s'
-                        }}
-                        onMouseEnter={(e) => {
-                            e.currentTarget.style.background = '#DBEAFE'; // Blue 100
-                        }}
-                        onMouseLeave={(e) => {
-                            e.currentTarget.style.background = '#EFF6FF'; // Blue 50
-                        }}
-                    >
-                        {/* Replace with Icon if needed, but text is fine */}
-                        Auto Reply
-                    </button>
+                    {type === 'Follow-up' && (
+                        <button
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onBump();
+                            }}
+                            style={{
+                                padding: '8px 16px',
+                                borderRadius: '6px',
+                                border: '1px solid #93C5FD', // Blue 300
+                                background: '#EFF6FF', // Blue 50
+                                color: '#1D4ED8', // Blue 700
+                                fontSize: '13px',
+                                fontWeight: '600',
+                                cursor: 'pointer',
+                                whiteSpace: 'nowrap',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px',
+                                transition: 'all 0.15s'
+                            }}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.background = '#DBEAFE'; // Blue 100
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.background = '#EFF6FF'; // Blue 50
+                            }}
+                        >
+                            {/* Replace with Icon if needed, but text is fine */}
+                            Auto Reply
+                        </button>
+                    )}
 
                     <button
                         onClick={(e) => {

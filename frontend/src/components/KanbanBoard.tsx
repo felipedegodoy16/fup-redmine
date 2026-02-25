@@ -4,7 +4,8 @@ import { KanbanColumn } from './KanbanColumn';
 import {
     ExclamationCircleIcon,
     ClockIcon,
-    ArrowPathIcon
+    ArrowPathIcon,
+    FireIcon
 } from '@heroicons/react/24/outline';
 
 interface KanbanBoardProps {
@@ -21,7 +22,7 @@ export function KanbanBoard({ data, isLoading, onBump, onTicketClick }: KanbanBo
     return (
         <div className="flex gap-6 h-full overflow-x-auto pb-4">
             <KanbanColumn
-                title="Action Required"
+                title="Ação Necessária"
                 variant="action"
                 icon={<ExclamationCircleIcon className="w-5 h-5" />}
                 tickets={data?.action_required || []}
@@ -31,7 +32,7 @@ export function KanbanBoard({ data, isLoading, onBump, onTicketClick }: KanbanBo
             />
 
             <KanbanColumn
-                title="Waiting Return"
+                title="Aguardando Retorno"
                 variant="waiting"
                 icon={<ClockIcon className="w-5 h-5" />}
                 tickets={data?.waiting_return || []}
@@ -45,6 +46,16 @@ export function KanbanBoard({ data, isLoading, onBump, onTicketClick }: KanbanBo
                 variant="followup"
                 icon={<ArrowPathIcon className="w-5 h-5" />}
                 tickets={data?.followup_needed || []}
+                isLoading={isLoading}
+                onBump={handleBump}
+                onTicketClick={onTicketClick}
+            />
+
+            <KanbanColumn
+                title="Escalated"
+                variant="escalated"
+                icon={<FireIcon className="w-5 h-5" />}
+                tickets={data?.escalated || []}
                 isLoading={isLoading}
                 onBump={handleBump}
                 onTicketClick={onTicketClick}
