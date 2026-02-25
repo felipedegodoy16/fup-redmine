@@ -35,3 +35,13 @@ It can also happen if the client has a browser extension installed which messes 
                         >
                   ...
 
+[02:43:13.115] Browser ERROR   ./src/components/CreateTaskModal.tsx
+Error: 
+
+Caused by:
+    0: Failed to read source code from C:\Users\brobo\OneDrive\Desktop\fup-redmine\frontend\src\components\CreateTaskModal.tsx
+    1: O sistema não pode encontrar o arquivo especificado. (os error 2)
+
+Import trace for requested module:
+./src/components/CreateTaskModal.tsx
+./src/app/page.tsx
