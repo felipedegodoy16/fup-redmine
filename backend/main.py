@@ -6,6 +6,7 @@ from typing import List, Optional
 import json
 import os
 from datetime import datetime
+import uuid
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -69,6 +70,7 @@ class ReplyRequest(BaseModel):
     uploads: List[UploadData] = []
     status_id: Optional[int] = None
     done_ratio: Optional[int] = None
+    due_date: Optional[str] = None
 
 class CreateIssueRequest(BaseModel):
     project_id: int
@@ -91,7 +93,8 @@ def reply_ticket(issue_id: int, request: ReplyRequest):
             request.send_email, 
             uploads=uploads_list, 
             status_id=request.status_id,
-            done_ratio=request.done_ratio
+            done_ratio=request.done_ratio,
+            due_date=request.due_date
         )
         return {"success": success, "message": f"Reply posted to ticket {issue_id}"}
     except Exception as e:
@@ -280,6 +283,205 @@ def create_relation(issue_id: int, request: RelationRequest):
     except Exception as e:
         print(f"Error creating relation: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+# --- Local Tasks Schemas and Endpoints ---
+LOCAL_TASKS_FILE = "local_tasks.json"
+
+class LocalTaskCreate(BaseModel):
+    title: str
+    status: str = "pending"
+    priority: str = "medium"
+    description: Optional[str] = None
+    scheduled_date: Optional[str] = None  # YYYY-MM-DD, defaults to today
+
+class LocalTaskUpdate(BaseModel):
+    title: Optional[str] = None
+    status: Optional[str] = None
+    priority: Optional[str] = None
+    description: Optional[str] = None
+    scheduled_date: Optional[str] = None
+    completed_at: Optional[str] = None
+
+def load_local_tasks():
+    if os.path.exists(LOCAL_TASKS_FILE):
+        with open(LOCAL_TASKS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return []
+
+def save_local_tasks(tasks):
+    with open(LOCAL_TASKS_FILE, "w", encoding="utf-8") as f:
+        json.dump(tasks, f, indent=2, ensure_ascii=False)
+
+@app.get("/api/local-tasks")
+def get_local_tasks():
+    _generate_recurring_tasks_for_today()   # auto-create today's recurring tasks
+    return load_local_tasks()
+
+@app.post("/api/local-tasks")
+def create_local_task(task_in: LocalTaskCreate):
+    tasks = load_local_tasks()
+    new_task = {
+        "id": str(uuid.uuid4()),
+        "title": task_in.title,
+        "description": task_in.description or "",
+        "status": task_in.status,
+        "priority": task_in.priority,
+        "scheduled_date": task_in.scheduled_date or datetime.now().strftime("%Y-%m-%d"),
+        "created_at": datetime.now().isoformat(),
+        "completed_at": None,
+        "recurring_task_id": None,
+        "sort_order": len(tasks)   # append to end by default
+    }
+    tasks.append(new_task)
+    save_local_tasks(tasks)
+    return new_task
+
+@app.put("/api/local-tasks/{task_id}")
+def update_local_task(task_id: str, task_in: LocalTaskUpdate):
+    tasks = load_local_tasks()
+    for task in tasks:
+        if task["id"] == task_id:
+            if task_in.title is not None:
+                task["title"] = task_in.title
+            if task_in.description is not None:
+                task["description"] = task_in.description
+            if task_in.scheduled_date is not None:
+                task["scheduled_date"] = task_in.scheduled_date
+            if task_in.status is not None:
+                # If status changed to completed and it wasn't, set completed_at
+                if task_in.status == 'completed' and task['status'] != 'completed':
+                    task['completed_at'] = datetime.now().isoformat()
+                elif task_in.status != 'completed':
+                    task['completed_at'] = None
+                task["status"] = task_in.status
+            if task_in.priority is not None:
+                task["priority"] = task_in.priority
+            if task_in.completed_at is not None:
+                task["completed_at"] = task_in.completed_at
+            save_local_tasks(tasks)
+            return task
+    raise HTTPException(status_code=404, detail="Task not found")
+
+@app.delete("/api/local-tasks/{task_id}")
+def delete_local_task(task_id: str):
+    tasks = load_local_tasks()
+    initial_len = len(tasks)
+    tasks = [t for t in tasks if t["id"] != task_id]
+    if len(tasks) == initial_len:
+        raise HTTPException(status_code=404, detail="Task not found")
+    save_local_tasks(tasks)
+    return {"success": True}
+
+
+class ReorderRequest(BaseModel):
+    ordered_ids: List[str]
+
+@app.post("/api/local-tasks/reorder")
+def reorder_local_tasks(req: ReorderRequest):
+    """Re-assign sort_order for tasks of a given day based on the provided ID order."""
+    tasks = load_local_tasks()
+    id_to_order = {tid: idx for idx, tid in enumerate(req.ordered_ids)}
+    for task in tasks:
+        if task["id"] in id_to_order:
+            task["sort_order"] = id_to_order[task["id"]]
+    save_local_tasks(tasks)
+    return {"success": True}
+
+# ─── Recurring Tasks ──────────────────────────────────────────────────────────
+RECURRING_TASKS_FILE = "recurring_tasks.json"
+
+class RecurringTaskCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    priority: str = "medium"
+    recurrence_type: str  # 'weekdays' | 'monthdays'
+    weekdays: List[int] = []    # 0=Mon … 6=Sun
+    monthdays: List[int] = []   # 1–31
+
+def load_recurring_tasks():
+    if os.path.exists(RECURRING_TASKS_FILE):
+        with open(RECURRING_TASKS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return []
+
+def save_recurring_tasks(items):
+    with open(RECURRING_TASKS_FILE, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=2, ensure_ascii=False)
+
+def _generate_recurring_tasks_for_today():
+    """Idempotent: create local tasks for today that match any recurring template."""
+    today = datetime.now()
+    today_str  = today.strftime("%Y-%m-%d")
+    today_wday = today.weekday()   # 0=Mon … 6=Sun
+    today_mday = today.day         # 1–31
+
+    recurring = load_recurring_tasks()
+    local     = load_local_tasks()
+
+    # IDs of recurring templates already fired today
+    already = {
+        t.get("recurring_task_id")
+        for t in local
+        if t.get("scheduled_date") == today_str and t.get("recurring_task_id")
+    }
+
+    new_tasks = []
+    for rt in recurring:
+        if rt["id"] in already:
+            continue
+        should = False
+        if rt["recurrence_type"] == "weekdays":
+            should = today_wday in rt.get("weekdays", [])
+        elif rt["recurrence_type"] == "monthdays":
+            should = today_mday in rt.get("monthdays", [])
+        if should:
+            new_tasks.append({
+                "id": str(uuid.uuid4()),
+                "title": rt["title"],
+                "description": rt.get("description", ""),
+                "status": "pending",
+                "priority": rt["priority"],
+                "scheduled_date": today_str,
+                "created_at": datetime.now().isoformat(),
+                "completed_at": None,
+                "recurring_task_id": rt["id"]
+            })
+
+    if new_tasks:
+        local.extend(new_tasks)
+        save_local_tasks(local)
+
+@app.get("/api/recurring-tasks")
+def get_recurring_tasks():
+    return load_recurring_tasks()
+
+@app.post("/api/recurring-tasks")
+def create_recurring_task(task_in: RecurringTaskCreate):
+    tasks = load_recurring_tasks()
+    new_rt = {
+        "id": str(uuid.uuid4()),
+        "title": task_in.title,
+        "description": task_in.description or "",
+        "priority": task_in.priority,
+        "recurrence_type": task_in.recurrence_type,
+        "weekdays": task_in.weekdays,
+        "monthdays": task_in.monthdays,
+        "created_at": datetime.now().isoformat()
+    }
+    tasks.append(new_rt)
+    save_recurring_tasks(tasks)
+    return new_rt
+
+@app.delete("/api/recurring-tasks/{task_id}")
+def delete_recurring_task(task_id: str):
+    tasks = load_recurring_tasks()
+    original_len = len(tasks)
+    tasks = [t for t in tasks if t["id"] != task_id]
+    if len(tasks) == original_len:
+        raise HTTPException(status_code=404, detail="Recurring task not found")
+    save_recurring_tasks(tasks)
+    return {"success": True}
+
 
 if __name__ == "__main__":
     import uvicorn

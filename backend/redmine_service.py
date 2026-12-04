@@ -140,7 +140,7 @@ class RedmineService:
             print(f"Error uploading file {filename}: {e}")
             return None
 
-    def post_note(self, issue_id: int, note: str, send_email: bool = True, uploads: list = None, status_id: int = None, done_ratio: int = None):
+    def post_note(self, issue_id: int, note: str, send_email: bool = True, uploads: list = None, status_id: int = None, done_ratio: int = None, due_date: str = None):
         import requests
         import json
         
@@ -160,6 +160,9 @@ class RedmineService:
 
         if done_ratio is not None:
             issue_payload["done_ratio"] = done_ratio
+
+        if due_date is not None:
+            issue_payload["due_date"] = due_date
 
         payload = {
             "issue": issue_payload,
@@ -206,6 +209,7 @@ class RedmineService:
                 "description": getattr(issue, 'description', ''),
                 "status": issue.status.name,
                 "done_ratio": getattr(issue, 'done_ratio', 0),
+                "due_date": getattr(issue, 'due_date', None),
                 "parent": {"id": issue.parent.id, "subject": getattr(issue.parent, 'subject', f"Task #{issue.parent.id}")} if hasattr(issue, 'parent') else None,
                 "children": [{"id": child.id, "subject": getattr(child, 'subject', f"Task #{child.id}")} for child in getattr(issue, 'children', [])],
                 "relations": [{"id": rel.issue_to_id if rel.issue_id == issue.id else rel.issue_id, "relation_type": getattr(rel, 'relation_type', 'relates')} for rel in getattr(issue, 'relations', [])],
@@ -366,6 +370,7 @@ class RedmineService:
                         "priority": getattr(issue.priority, 'name', 'Normal'),
                         "description": getattr(issue, 'description', ''),
                         "updated_on": issue.updated_on,
+                        "due_date": getattr(issue, 'due_date', None),
                         "last_note": last_note_content,
                         "last_note_author": getattr(last_journal.user, 'name', 'Desconhecido') if last_note_by_me or (journals and len(journals) > 0 and (last_journal := journals[-1])) else 'Desconhecido'
                     }

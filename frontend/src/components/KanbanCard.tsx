@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Ticket } from '@/types';
-import { CalendarIcon, ArrowPathIcon, CheckCircleIcon, PaperAirplaneIcon, ArrowTopRightOnSquareIcon } from '@heroicons/react/24/outline';
+import { CalendarIcon, ArrowPathIcon, CheckCircleIcon, PaperAirplaneIcon, ArrowTopRightOnSquareIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
 
 interface KanbanCardProps {
     ticket: Ticket;
@@ -11,6 +11,15 @@ interface KanbanCardProps {
 
 export function KanbanCard({ ticket, variant, onBump, onClick }: KanbanCardProps) {
     const [isHovered, setIsHovered] = useState(false);
+
+    // Calculate if overdue or due today
+    let isUrgent = false;
+    if (ticket.due_date) {
+        const today = new Date().toISOString().split('T')[0];
+        if (ticket.due_date <= today) {
+            isUrgent = true;
+        }
+    }
 
     const getVariantConfig = () => {
         switch (variant) {
@@ -51,9 +60,11 @@ export function KanbanCard({ ticket, variant, onBump, onClick }: KanbanCardProps
 
     return (
         <div
-            className="card p-4 mb-3 cursor-pointer group relative hover:shadow-md transition-shadow"
+            className={`card p-4 mb-3 cursor-pointer group relative hover:shadow-md transition-shadow ${isUrgent ? 'animate-pulse' : ''}`}
             style={{
-                borderLeft: `3px solid ${config.accentColor}`
+                borderLeft: `3px solid ${isUrgent ? '#EF4444' : config.accentColor}`,
+                borderColor: isUrgent ? '#EF4444' : undefined,
+                boxShadow: isUrgent ? '0 0 8px rgba(239, 68, 68, 0.4)' : undefined
             }}
             onMouseEnter={() => setIsHovered(true)}
             onMouseLeave={() => setIsHovered(false)}
@@ -68,6 +79,11 @@ export function KanbanCard({ ticket, variant, onBump, onClick }: KanbanCardProps
                     <span className={`badge ${config.badgeClass}`}>
                         {config.badgeText}
                     </span>
+                    {isUrgent && (
+                        <div title="Data prevista atingida ou atrasada" className="text-red-500 flex items-center">
+                            <ExclamationCircleIcon className="w-4 h-4" />
+                        </div>
+                    )}
                 </div>
                 <div className="flex items-center gap-1 text-xs" style={{ color: 'rgb(var(--text-tertiary))' }}>
                     <CalendarIcon className="w-3 h-3" />

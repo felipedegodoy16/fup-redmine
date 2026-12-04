@@ -1,102 +1,129 @@
+"use client";
+
 import React from 'react';
-import { HomeIcon, ClockIcon, Cog6ToothIcon, UserCircleIcon } from '@heroicons/react/24/outline';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import {
+    CalendarDaysIcon,
+    TicketIcon,
+    ClockIcon,
+    SunIcon,
+    MoonIcon,
+    ArrowPathIcon,
+} from '@heroicons/react/24/outline';
 
 export function Sidebar() {
+    const pathname = usePathname();
+    const [theme, setTheme] = React.useState<'light' | 'dark'>('light');
+
+    React.useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('theme');
+            const isDark = saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            setTheme(isDark ? 'dark' : 'light');
+            document.documentElement.classList.toggle('dark', isDark);
+        }
+    }, []);
+
+    const toggleTheme = () => {
+        const next = theme === 'light' ? 'dark' : 'light';
+        setTheme(next);
+        localStorage.setItem('theme', next);
+        document.documentElement.classList.toggle('dark', next === 'dark');
+    };
+
+    const navItems = [
+        { href: '/',             label: 'Agenda',       icon: CalendarDaysIcon },
+        { href: '/historico',    label: 'Histórico',    icon: ClockIcon },
+        { href: '/recorrentes',  label: 'Recorrentes',  icon: ArrowPathIcon },
+        { href: '/redmine',      label: 'Redmine',      icon: TicketIcon },
+    ];
+
     return (
-        <aside className="fixed left-0 top-0 h-screen w-64 border-r flex flex-col" style={{
-            background: 'rgb(var(--bg-sidebar))',
-            borderColor: 'rgb(var(--border-primary))'
+        <aside style={{
+            position: 'fixed',
+            left: 0,
+            top: 0,
+            width: '240px',
+            height: '100vh',
+            display: 'flex',
+            flexDirection: 'column',
+            background: 'rgb(var(--bg-secondary))',
+            borderRight: '1px solid rgb(var(--border-primary))',
+            zIndex: 50,
         }}>
-            {/* Logo/Branding */}
-            <div className="p-6 border-b" style={{ borderColor: 'rgb(var(--border-light))' }}>
-                <div className="flex items-center gap-3 mb-2">
-                    <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{
-                        background: 'rgb(var(--accent-orange))',
-                        boxShadow: '0 2px 8px rgba(244, 164, 96, 0.3)'
+            {/* Logo */}
+            <div style={{
+                padding: '28px 24px 20px',
+                borderBottom: '1px solid rgb(var(--border-primary))',
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{
+                        width: '36px', height: '36px',
+                        borderRadius: '10px',
+                        background: 'linear-gradient(135deg, #3B82F6, #6366F1)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        boxShadow: '0 4px 12px rgba(99,102,241,0.35)',
+                        flexShrink: 0,
                     }}>
-                        <span className="text-white font-bold text-lg">@</span>
+                        <CalendarDaysIcon style={{ width: '20px', height: '20px', color: 'white' }} />
                     </div>
                     <div>
-                        <h1 className="text-lg font-bold tracking-tight" style={{ color: 'rgb(var(--text-primary))' }}>
-                            robot
-                        </h1>
+                        <p style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: 'rgb(var(--text-primary))', lineHeight: 1.2 }}>Brobot</p>
+                        <p style={{ margin: 0, fontSize: '11px', color: 'rgb(var(--text-tertiary))', fontWeight: 500 }}>Painel Pessoal</p>
                     </div>
                 </div>
-                <p className="text-xs mt-1" style={{ color: 'rgb(var(--text-tertiary))' }}>
-                    Conferencia V2
-                </p>
             </div>
 
-            {/* Navigation */}
-            <nav className="flex-1 p-4 space-y-1">
-                <NavItem icon={<HomeIcon className="w-5 h-5" />} label="Conferencia V2" active />
-                <NavItem icon={<ClockIcon className="w-5 h-5" />} label="Último Login" />
-                <NavItem icon={<HomeIcon className="w-5 h-5" />} label="Conexão @robot" />
-                <NavItem icon={<Cog6ToothIcon className="w-5 h-5" />} label="Configurar SMTP" />
-                <NavItem icon={<UserCircleIcon className="w-5 h-5" />} label="Gestão de Clientes" />
-                <NavItem icon={<UserCircleIcon className="w-5 h-5" />} label="Usuários" />
+            {/* Nav */}
+            <nav style={{ flex: 1, padding: '16px 12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {navItems.map(({ href, label, icon: Icon }) => {
+                    const active = pathname === href;
+                    return (
+                        <Link key={href} href={href} style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '10px',
+                            padding: '10px 14px',
+                            borderRadius: '10px',
+                            textDecoration: 'none',
+                            fontWeight: active ? 600 : 500,
+                            fontSize: '14px',
+                            color: active ? '#3B82F6' : 'rgb(var(--text-secondary))',
+                            background: active ? 'rgba(59,130,246,0.10)' : 'transparent',
+                            border: active ? '1px solid rgba(59,130,246,0.20)' : '1px solid transparent',
+                            transition: 'all 0.18s',
+                        }}>
+                            <Icon style={{ width: '18px', height: '18px', flexShrink: 0 }} />
+                            {label}
+                        </Link>
+                    );
+                })}
             </nav>
 
             {/* Footer */}
-            <div className="p-4 border-t" style={{ borderColor: 'rgb(var(--border-light))' }}>
-                <div className="text-xs mb-3" style={{ color: 'rgb(var(--text-tertiary))' }}>
-                    <div className="flex items-center gap-1 mb-1">
-                        <div className="w-2 h-2 rounded-full" style={{ background: 'rgb(var(--accent-green))' }}></div>
-                        <span>felipe-groupware@brobot.com.br</span>
-                    </div>
-                </div>
-                <div className="flex items-center gap-3 p-3 rounded-lg" style={{
-                    background: 'rgb(var(--bg-secondary))',
-                    border: '1px solid rgb(var(--border-light))'
-                }}>
-                    <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{
-                        background: 'rgb(var(--accent-orange))',
-                        color: 'white'
-                    }}>
-                        <span className="text-sm font-semibold">F</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate" style={{ color: 'rgb(var(--text-primary))' }}>
-                            Felipe Godoy
-                        </p>
-                        <p className="text-xs truncate" style={{ color: 'rgb(var(--text-tertiary))' }}>
-                            felipe.godoy@brobot.com.br
-                        </p>
-                    </div>
-                </div>
-                <button className="w-full mt-3 text-xs font-medium py-2 rounded-lg transition-all" style={{
-                    color: 'rgb(var(--text-secondary))',
+            <div style={{ padding: '16px 12px', borderTop: '1px solid rgb(var(--border-primary))' }}>
+                <button onClick={toggleTheme} style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '10px 14px',
+                    borderRadius: '10px',
+                    border: '1px solid rgb(var(--border-primary))',
                     background: 'transparent',
-                    border: '1px solid rgb(var(--border-primary))'
+                    color: 'rgb(var(--text-secondary))',
+                    fontSize: '14px',
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    transition: 'all 0.18s',
                 }}>
-                    Sair
+                    {theme === 'light'
+                        ? <><MoonIcon style={{ width: '18px', height: '18px' }} /> Modo Escuro</>
+                        : <><SunIcon  style={{ width: '18px', height: '18px' }} /> Modo Claro</>
+                    }
                 </button>
             </div>
         </aside>
-    );
-}
-
-interface NavItemProps {
-    icon: React.ReactNode;
-    label: string;
-    active?: boolean;
-}
-
-function NavItem({ icon, label, active }: NavItemProps) {
-    return (
-        <button
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all text-left group"
-            style={{
-                background: active ? 'rgb(var(--bg-secondary))' : 'transparent',
-                color: active ? 'rgb(var(--text-primary))' : 'rgb(var(--text-secondary))',
-                border: active ? '1px solid rgb(var(--border-light))' : '1px solid transparent',
-                fontWeight: active ? 600 : 500
-            }}
-        >
-            <div style={{ color: active ? 'rgb(var(--accent-orange))' : 'inherit' }}>
-                {icon}
-            </div>
-            <span className="text-sm">{label}</span>
-        </button>
     );
 }

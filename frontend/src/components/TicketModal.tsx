@@ -24,6 +24,7 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCrea
     const [isGeneratingAI, setIsGeneratingAI] = React.useState(false);
     const [uploadedFiles, setUploadedFiles] = React.useState<Array<{ token: string, filename: string, content_type: string }>>([]);
     const [isUploading, setIsUploading] = React.useState(false);
+    const [selectedDueDate, setSelectedDueDate] = React.useState<string | null>(null);
     const fileInputRef = React.useRef<HTMLInputElement>(null);
 
     // Reset state and fetch details when modal opens
@@ -37,6 +38,7 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCrea
             setSelectedDoneRatio(null);
             setUploadedFiles([]);
             setSelectedStatus(null);
+            setSelectedDueDate(null);
             fetchTicketDetails(ticket.id);
             fetchStatuses();
         }
@@ -64,6 +66,7 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCrea
                 setHistory(data.history || []);
                 setTicketDetails(data);
                 setSelectedDoneRatio(data.done_ratio !== undefined ? data.done_ratio : null);
+                setSelectedDueDate(data.due_date ? data.due_date : null);
             }
         } catch (error) {
             console.error("Failed to fetch history:", error);
@@ -144,7 +147,8 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCrea
                     send_email: sendEmail,
                     uploads: uploadedFiles,
                     status_id: selectedStatus,
-                    done_ratio: selectedDoneRatio
+                    done_ratio: selectedDoneRatio,
+                    due_date: selectedDueDate
                 })
             });
             if (response.ok) {
@@ -432,6 +436,21 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCrea
                                 Nova Resposta
                             </h3>
                             <div style={{ display: 'flex', gap: '8px' }}>
+                                <input
+                                    type="date"
+                                    value={selectedDueDate || ''}
+                                    onChange={(e) => setSelectedDueDate(e.target.value || null)}
+                                    title="Data Prevista"
+                                    style={{
+                                        padding: '6px 12px',
+                                        borderRadius: '6px',
+                                        border: '1px solid rgb(var(--border-primary))',
+                                        background: 'rgb(var(--bg-secondary))',
+                                        color: 'rgb(var(--text-primary))',
+                                        fontSize: '13px',
+                                        cursor: 'pointer'
+                                    }}
+                                />
                                 <select
                                     value={selectedDoneRatio !== null ? selectedDoneRatio : ''}
                                     onChange={(e) => setSelectedDoneRatio(e.target.value ? Number(e.target.value) : null)}
@@ -552,7 +571,7 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCrea
                                 </button>
                                 <button
                                     onClick={handleReply}
-                                    disabled={isSending || (!replyText.trim() && uploadedFiles.length === 0 && selectedStatus === null && selectedDoneRatio === null)}
+                                    disabled={isSending || (!replyText.trim() && uploadedFiles.length === 0 && selectedStatus === null && selectedDoneRatio === null && selectedDueDate === (ticketDetails?.due_date || null))}
                                     style={{
                                         padding: '10px 24px',
                                         borderRadius: '8px',
@@ -561,7 +580,7 @@ export function TicketModal({ ticket, isOpen, onClose, onBump, onSuccess, onCrea
                                         color: 'white',
                                         fontSize: '14px',
                                         fontWeight: '600',
-                                        cursor: isSending || (!replyText.trim() && uploadedFiles.length === 0 && selectedStatus === null && selectedDoneRatio === null) ? 'not-allowed' : 'pointer',
+                                        cursor: isSending || (!replyText.trim() && uploadedFiles.length === 0 && selectedStatus === null && selectedDoneRatio === null && selectedDueDate === (ticketDetails?.due_date || null)) ? 'not-allowed' : 'pointer',
                                         display: 'flex',
                                         alignItems: 'center',
                                         gap: '8px',
